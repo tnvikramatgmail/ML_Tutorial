@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KNN Algorithm — Bellingham Square, San Ramon CA</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3a;
+    --text: #e2e4e9;
+    --muted: #8b8fa3;
+    --accent: #6c5ce7;
+    --moderate: #00cec9;
+    --expensive: #fd79a8;
+    --highlight: #ffeaa7;
+  }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* ---- Header ---- */
+  header { text-align: center; padding: 2rem 1rem 1.2rem; }
+  header h1 {
+    font-size: 1.9rem; font-weight: 700;
+    background: linear-gradient(135deg, var(--moderate), var(--accent), var(--expensive));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 0.3rem;
+  }
+  header p { color: var(--muted); font-size: 0.95rem; }
+  header .tag {
+    display: inline-block; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 2px 12px; font-size: 0.78rem; margin: 0.5rem 0.2rem 0;
+    color: var(--muted);
+  }
+
+  /* ---- Layout ---- */
+  .layout {
+    max-width: 1280px; margin: 0 auto; padding: 0 1.5rem 3rem;
+    display: grid; grid-template-columns: 1fr 360px; gap: 1.5rem;
+  }
+
+  /* ---- Cards ---- */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1.4rem; margin-bottom: 1.2rem;
+  }
+  .card:last-child { margin-bottom: 0; }
+  .card h2 {
+    font-size: 1rem; margin-bottom: 0.9rem;
+    display: flex; align-items: center; gap: 0.5rem; color: var(--text);
+  }
+  .card h2 .icon { font-size: 1.2rem; }
+  .card-label {
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--accent); font-weight: 600; margin-bottom: 0.5rem;
+  }
+
+  /* ---- Map ---- */
+  #map {
+    width: 100%; height: 480px; border-radius: 10px;
+    z-index: 1; /* keep below modals */
+  }
+  .leaflet-container { background: #12141c; }
+  .map-wrap { position: relative; }
+  .map-hint {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.7); color: var(--muted); font-size: 0.8rem;
+    padding: 4px 16px; border-radius: 20px; pointer-events: none;
+    z-index: 2; transition: opacity 0.3s;
+  }
+
+  /* ---- Scatter Plot ---- */
+  .plot-wrap { position: relative; }
+  canvas#plot {
+    width: 100%; border-radius: 10px; cursor: crosshair;
+    display: block; background: #12141c;
+  }
+  .plot-hint {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.65); color: var(--muted); font-size: 0.8rem;
+    padding: 4px 14px; border-radius: 20px; pointer-events: none; transition: opacity 0.3s;
+  }
+
+  /* ---- Sidebar ---- */
+  .sidebar { display: flex; flex-direction: column; }
+
+  /* Controls */
+  .control-group { margin-bottom: 0.9rem; }
+  .control-group label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 0.3rem; }
+  .slider-row { display: flex; align-items: center; gap: 0.7rem; }
+  .slider-row input[type=range] { flex: 1; accent-color: var(--accent); height: 6px; }
+  .slider-val {
+    min-width: 28px; text-align: center; font-weight: 700;
+    font-size: 1.4rem; color: var(--accent);
+  }
+
+  /* Buttons */
+  .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  button {
+    background: var(--border); color: var(--text); border: none;
+    padding: 0.45rem 0.9rem; border-radius: 8px; cursor: pointer;
+    font-size: 0.82rem; transition: background 0.2s;
+  }
+  button:hover { background: #3a3d4a; }
+  button.primary { background: var(--accent); color: #fff; }
+  button.primary:hover { background: #5b4bd6; }
+  button.active { background: var(--accent); color: #fff; }
+
+  /* Legend */
+  .legend { display: flex; gap: 1rem; margin-top: 0.6rem; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+
+  /* Result */
+  .result-box {
+    border-radius: 10px; padding: 1rem 1.2rem; font-size: 0.95rem;
+    min-height: 90px; border: 1px dashed var(--border); color: var(--muted);
+    transition: all 0.3s;
+  }
+  .result-box.active { border-style: solid; color: var(--text); }
+  .result-box .res-label { font-size: 1.3rem; font-weight: 700; margin-bottom: 0.2rem; }
+  .result-box .res-detail { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+  .result-box .res-method {
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--accent); margin-bottom: 0.4rem;
+  }
+
+  /* Neighbor list */
+  .neighbor-list { margin-top: 0.6rem; }
+  .neighbor-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0.35rem 0; border-bottom: 1px solid var(--border);
+    font-size: 0.78rem;
+  }
+  .neighbor-item:last-child { border-bottom: none; }
+  .neighbor-addr { color: var(--text); }
+  .neighbor-val { color: var(--muted); }
+  .neighbor-badge {
+    font-size: 0.68rem; padding: 1px 8px; border-radius: 10px; font-weight: 600;
+  }
+  .badge-moderate { background: rgba(0,206,201,0.15); color: var(--moderate); }
+  .badge-expensive { background: rgba(253,121,168,0.15); color: var(--expensive); }
+
+  /* Steps */
+  .steps { counter-reset: step; }
+  .steps li {
+    counter-increment: step; position: relative; padding-left: 2rem;
+    margin-bottom: 0.7rem; font-size: 0.82rem; color: var(--muted);
+  }
+  .steps li::before {
+    content: counter(step); position: absolute; left: 0; top: 0;
+    width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.72rem; font-weight: 700; color: var(--text);
+  }
+  .steps li.active-step { color: var(--text); }
+  .steps li.active-step::before { background: var(--accent); }
+
+  /* Expandable table */
+  .expand-toggle {
+    background: none; border: none; color: var(--accent); cursor: pointer;
+    font-size: 0.85rem; padding: 0; text-decoration: underline; font-family: inherit;
+  }
+  .expand-toggle:hover { color: var(--text); }
+  .prop-table-wrap {
+    max-height: 0; overflow: hidden; transition: max-height 0.4s ease;
+  }
+  .prop-table-wrap.open { max-height: 800px; overflow-y: auto; }
+  .prop-table {
+    width: 100%; border-collapse: collapse; font-size: 0.72rem; margin-top: 0.6rem;
+  }
+  .prop-table th {
+    text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border);
+    color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--surface);
+  }
+  .prop-table td {
+    padding: 0.35rem 0.5rem; border-bottom: 1px solid rgba(42,45,58,0.5); color: var(--text);
+  }
+  .prop-table tr:hover td { background: rgba(108,92,231,0.06); }
+
+  /* Test results */
+  .accuracy-bar {
+    width: 100%; height: 8px; border-radius: 4px; background: var(--border);
+    margin: 0.5rem 0; overflow: hidden;
+  }
+  .accuracy-fill {
+    height: 100%; border-radius: 4px;
+    background: linear-gradient(90deg, var(--moderate), var(--accent));
+    transition: width 0.5s ease;
+  }
+  .accuracy-text {
+    font-size: 1.4rem; font-weight: 700; color: var(--accent);
+  }
+  .test-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0.3rem 0; border-bottom: 1px solid var(--border); font-size: 0.74rem;
+  }
+  .test-item:last-child { border-bottom: none; }
+  .test-correct { color: var(--moderate); }
+  .test-wrong { color: var(--expensive); }
+  .test-list-wrap {
+    max-height: 0; overflow: hidden; transition: max-height 0.4s ease;
+  }
+  .test-list-wrap.open { max-height: 600px; overflow-y: auto; }
+
+  /* Responsive */
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    #map { height: 380px; }
+  }
+
+  /* Leaflet popup override */
+  .leaflet-popup-content-wrapper {
+    background: var(--surface) !important; color: var(--text) !important;
+    border-radius: 10px !important; border: 1px solid var(--border) !important;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4) !important;
+  }
+  .leaflet-popup-tip { background: var(--surface) !important; }
+  .leaflet-popup-content { font-size: 0.82rem !important; line-height: 1.5 !important; }
+  .popup-addr { font-weight: 700; font-size: 0.9rem; margin-bottom: 4px; }
+  .popup-row { color: var(--muted); }
+  .popup-price { font-weight: 700; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>K-Nearest Neighbors — Bellingham Square</h1>
+  <p>Real property data from San Ramon, CA 94582</p>
+  <div>
+    <span class="tag">36 Training + 20 Test Properties</span>
+    <span class="tag">Zillow + Redfin Estimates</span>
+    <span class="tag">Satellite Imagery</span>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- ======== LEFT COLUMN ======== -->
+  <div>
+    <!-- Satellite Map -->
+    <div class="card">
+      <div class="card-label">Dimension-Based KNN</div>
+      <h2><span class="icon">&#128752;</span> Satellite View — Click a Property to Find Similar Homes</h2>
+      <div class="map-wrap">
+        <div id="map"></div>
+        <div class="map-hint" id="mapHint">Click a property to find K most similar homes by size</div>
+      </div>
+    </div>
+
+    <!-- Scatter Plot -->
+    <div class="card">
+      <div class="card-label">Feature-Space KNN</div>
+      <h2><span class="icon">&#128200;</span> Living Area vs Lot Size — Click to Classify by Features</h2>
+      <div class="plot-wrap">
+        <canvas id="plot"></canvas>
+        <div class="plot-hint" id="plotHint">Click to classify a hypothetical property by its features</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======== SIDEBAR ======== -->
+  <div class="sidebar">
+    <!-- Controls -->
+    <div class="card">
+      <h2><span class="icon">&#9881;</span> Controls</h2>
+      <div class="control-group">
+        <label>Number of Neighbors (K)</label>
+        <div class="slider-row">
+          <input type="range" id="kSlider" min="1" max="15" value="5" step="2">
+          <span class="slider-val" id="kVal">5</span>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="btnClear">Clear Selection</button>
+        <button id="btnBoundary">Show Boundary</button>
+      </div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--moderate)"></div> Moderate &lt;$2.15M</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--expensive)"></div> Expensive &ge;$2.15M</div>
+        <div class="legend-item"><div class="legend-dot" style="background:transparent;border:2px dashed #aaa"></div> Test (unlabeled)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--highlight);border:1px solid #999"></div> Selected</div>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div class="card">
+      <h2><span class="icon">&#127968;</span> Classification Result</h2>
+      <div class="result-box" id="result">
+        Click a <strong>property on the map</strong> to find similar homes by dimension, or the <strong>scatter plot</strong> to classify by features.
+      </div>
+      <div class="neighbor-list" id="neighborList"></div>
+    </div>
+
+    <!-- Test Performance -->
+    <div class="card">
+      <h2><span class="icon">&#127919;</span> Test Performance</h2>
+      <p style="font-size:0.82rem;color:var(--muted);margin-bottom:0.7rem;">
+        20 unlabeled nearby properties (white circles). Click one on the map, or run all tests to measure KNN accuracy.
+      </p>
+      <div class="btn-row">
+        <button class="primary" id="btnRunTests">Run All Tests (K=<span id="testK">5</span>)</button>
+      </div>
+      <div id="testResults" style="margin-top:0.8rem;"></div>
+    </div>
+
+    <!-- How KNN Works -->
+    <div class="card">
+      <h2><span class="icon">&#128218;</span> How KNN Works</h2>
+      <ol class="steps" id="steps">
+        <li>Start with labelled data — 36 real homes on Bellingham Square with known prices.</li>
+        <li>When a property is selected, measure its <strong>dimension similarity</strong> (living area + lot size) to every other property.</li>
+        <li>Pick the <strong>K closest</strong> neighbors (adjust K with the slider).</li>
+        <li>The majority class among those K neighbors is the prediction.</li>
+      </ol>
+    </div>
+
+    <!-- Data Info -->
+    <div class="card">
+      <h2><span class="icon">&#128202;</span> About the Data</h2>
+      <p style="font-size:0.82rem;color:var(--muted);margin-bottom:0.6rem;">
+        All 36 properties are on <strong style="color:var(--text)">Bellingham Square</strong>,
+        a loop street in the Windemere / Dougherty Valley area of San Ramon, CA 94582.
+        Homes were built 2002–2004. Prices are current Zillow Zestimates, Redfin estimates,
+        or recent sale prices.
+        Threshold: <strong style="color:var(--accent)">$2,150,000</strong>.
+      </p>
+      <button class="expand-toggle" id="btnTable">Show all 36 properties</button>
+      <div class="prop-table-wrap" id="tableWrap">
+        <table class="prop-table" id="propTable">
+          <thead>
+            <tr><th>Address</th><th>Sqft</th><th>Lot</th><th>Bed/Ba</th><th>Est. Value</th><th>Class</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================================================================
+//  TRAINING DATA — Bellingham Square, San Ramon CA 94582
+//  Sources: Zillow, Redfin, Homes.com, BlockShopper, Compass
+// ================================================================
+const THRESHOLD = 2150000;
+
+const PROPERTIES = [
+  // ---- West side (south → north) ----
+  { addr:"1100 Bellingham Sq", lat:37.76435, lng:-121.90040, sqft:3295, lot:5489,  beds:5, baths:5.0,  est:2220200 },
+  { addr:"1104 Bellingham Sq", lat:37.76465, lng:-121.90040, sqft:2778, lot:5504,  beds:4, baths:2.5,  est:2075000 },
+  { addr:"1108 Bellingham Sq", lat:37.76495, lng:-121.90050, sqft:3223, lot:6083,  beds:4, baths:3.0,  est:2020900 },
+  { addr:"1112 Bellingham Sq", lat:37.76525, lng:-121.90050, sqft:2850, lot:6534,  beds:3, baths:3.0,  est:2160155 },
+  { addr:"1116 Bellingham Sq", lat:37.76555, lng:-121.90050, sqft:3295, lot:5500,  beds:5, baths:4.0,  est:2200000 },
+  { addr:"1120 Bellingham Sq", lat:37.76585, lng:-121.90050, sqft:3223, lot:5500,  beds:4, baths:2.0,  est:2050000 },
+  { addr:"1124 Bellingham Sq", lat:37.76615, lng:-121.90040, sqft:2778, lot:5050,  beds:4, baths:3.0,  est:2147944 },
+  { addr:"1128 Bellingham Sq", lat:37.76645, lng:-121.90040, sqft:2850, lot:4792,  beds:3, baths:2.5,  est:2100000 },
+  { addr:"1132 Bellingham Sq", lat:37.76665, lng:-121.90030, sqft:2778, lot:5050,  beds:3, baths:2.0,  est:2050000 },
+  { addr:"1136 Bellingham Sq", lat:37.76680, lng:-121.90020, sqft:3295, lot:5114,  beds:4, baths:3.0,  est:2200000 },
+  // ---- East side (north → south) ----
+  { addr:"1150 Bellingham Sq", lat:37.76650, lng:-121.89750, sqft:1949, lot:4498,  beds:3, baths:2.5,  est:1651251 },
+  { addr:"1158 Bellingham Sq", lat:37.76620, lng:-121.89750, sqft:2378, lot:5000,  beds:4, baths:3.0,  est:1900000 },
+  { addr:"1162 Bellingham Sq", lat:37.76590, lng:-121.89750, sqft:2303, lot:9999,  beds:4, baths:2.5,  est:1906684 },
+  { addr:"1170 Bellingham Sq", lat:37.76560, lng:-121.89760, sqft:2378, lot:5000,  beds:4, baths:3.0,  est:1900000 },
+  { addr:"1174 Bellingham Sq", lat:37.76530, lng:-121.89760, sqft:2363, lot:5000,  beds:4, baths:2.0,  est:1850000 },
+  { addr:"1178 Bellingham Sq", lat:37.76500, lng:-121.89760, sqft:1949, lot:4500,  beds:3, baths:2.0,  est:1781815 },
+  { addr:"1186 Bellingham Sq", lat:37.76470, lng:-121.89770, sqft:2363, lot:5000,  beds:4, baths:2.0,  est:1850000 },
+  { addr:"1190 Bellingham Sq", lat:37.76440, lng:-121.89780, sqft:2378, lot:5000,  beds:4, baths:3.0,  est:2066686 },
+  // ---- North side (west → east) ----
+  { addr:"1200 Bellingham Sq", lat:37.76695, lng:-121.89990, sqft:3695, lot:5500,  beds:4, baths:4.0,  est:2500000 },
+  { addr:"1204 Bellingham Sq", lat:37.76700, lng:-121.89960, sqft:3473, lot:5618,  beds:5, baths:4.0,  est:2350000 },
+  { addr:"1208 Bellingham Sq", lat:37.76700, lng:-121.89930, sqft:3282, lot:6149,  beds:4, baths:3.0,  est:2398631 },
+  { addr:"1212 Bellingham Sq", lat:37.76700, lng:-121.89900, sqft:3148, lot:5742,  beds:5, baths:3.0,  est:2200000 },
+  { addr:"1216 Bellingham Sq", lat:37.76695, lng:-121.89870, sqft:3695, lot:5800,  beds:4, baths:4.0,  est:2500000 },
+  { addr:"1220 Bellingham Sq", lat:37.76690, lng:-121.89840, sqft:3473, lot:5600,  beds:5, baths:4.0,  est:2350000 },
+  { addr:"1224 Bellingham Sq", lat:37.76685, lng:-121.89810, sqft:3874, lot:6970,  beds:4, baths:4.0,  est:2550000 },
+  { addr:"1228 Bellingham Sq", lat:37.76680, lng:-121.89780, sqft:3282, lot:6098,  beds:4, baths:3.0,  est:2300000 },
+  { addr:"1232 Bellingham Sq", lat:37.76670, lng:-121.89760, sqft:3315, lot:6098,  beds:5, baths:3.0,  est:2310000 },
+  // ---- South side (east → west) ----
+  { addr:"1250 Bellingham Sq", lat:37.76425, lng:-121.89800, sqft:3985, lot:7405,  beds:5, baths:4.5,  est:2600000 },
+  { addr:"1254 Bellingham Sq", lat:37.76420, lng:-121.89830, sqft:3836, lot:6739,  beds:4, baths:4.5,  est:2430000 },
+  { addr:"1258 Bellingham Sq", lat:37.76415, lng:-121.89860, sqft:3675, lot:7473,  beds:4, baths:3.0,  est:2400000 },
+  { addr:"1262 Bellingham Sq", lat:37.76415, lng:-121.89890, sqft:4237, lot:7000,  beds:6, baths:5.0,  est:2705000 },
+  { addr:"1266 Bellingham Sq", lat:37.76415, lng:-121.89920, sqft:4010, lot:11326, beds:5, baths:4.5,  est:2670238 },
+  { addr:"1270 Bellingham Sq", lat:37.76420, lng:-121.89950, sqft:4237, lot:6970,  beds:5, baths:5.0,  est:2600000 },
+  { addr:"1278 Bellingham Sq", lat:37.76425, lng:-121.89980, sqft:4237, lot:6970,  beds:5, baths:5.0,  est:2600000 },
+  { addr:"1282 Bellingham Sq", lat:37.76430, lng:-121.90000, sqft:3984, lot:6500,  beds:5, baths:4.5,  est:2500000 },
+  { addr:"1286 Bellingham Sq", lat:37.76435, lng:-121.90020, sqft:3675, lot:6500,  beds:4, baths:3.0,  est:2400000 },
+];
+
+PROPERTIES.forEach(p => { p.label = p.est >= THRESHOLD ? 'expensive' : 'moderate'; });
+
+// ================================================================
+//  TEST DATA — Nearby streets (unlabeled for testing)
+//  Sources: Zillow, Redfin, Trulia, Homes.com
+//  trueEst is hidden; used only to evaluate predictions
+// ================================================================
+const TEST_PROPERTIES = [
+  // ---- Ironwood Dr (east/southeast) ----
+  { addr:"3306 Ironwood Dr",  lat:37.7658, lng:-121.8940, sqft:3243, lot:4905,  beds:4, baths:4.0,  trueEst:2880000 },
+  { addr:"3318 Ironwood Dr",  lat:37.7656, lng:-121.8938, sqft:3211, lot:4562,  beds:4, baths:4.5,  trueEst:2143000 },
+  { addr:"3330 Ironwood Dr",  lat:37.7654, lng:-121.8936, sqft:3432, lot:4702,  beds:4, baths:4.0,  trueEst:2338000 },
+  { addr:"3372 Ironwood Dr",  lat:37.7650, lng:-121.8934, sqft:3262, lot:5000,  beds:4, baths:4.5,  trueEst:2060000 },
+  { addr:"3408 Ironwood Dr",  lat:37.7647, lng:-121.8932, sqft:3376, lot:6500,  beds:4, baths:4.0,  trueEst:2500000 },
+  { addr:"3415 Ironwood Dr",  lat:37.7645, lng:-121.8935, sqft:3243, lot:7105,  beds:4, baths:4.0,  trueEst:2408000 },
+  { addr:"3416 Ironwood Dr",  lat:37.7645, lng:-121.8930, sqft:3376, lot:8802,  beds:4, baths:4.0,  trueEst:2680000 },
+  { addr:"3446 Ironwood Dr",  lat:37.7642, lng:-121.8928, sqft:3000, lot:8524,  beds:5, baths:4.0,  trueEst:2545000 },
+  { addr:"3452 Ironwood Dr",  lat:37.7640, lng:-121.8930, sqft:3177, lot:6713,  beds:4, baths:4.5,  trueEst:2606000 },
+  { addr:"3489 Ironwood Dr",  lat:37.7637, lng:-121.8932, sqft:3177, lot:6377,  beds:4, baths:4.5,  trueEst:2500000 },
+  // ---- Carpenter Way (south/southwest) ----
+  { addr:"3227 Carpenter Way", lat:37.7625, lng:-121.9005, sqft:2908, lot:9120,  beds:4, baths:4.0,  trueEst:2045000 },
+  { addr:"3232 Carpenter Way", lat:37.7623, lng:-121.9003, sqft:2235, lot:5243,  beds:4, baths:3.5,  trueEst:1866000 },
+  { addr:"3239 Carpenter Way", lat:37.7625, lng:-121.9008, sqft:3177, lot:9583,  beds:4, baths:4.5,  trueEst:2650000 },
+  { addr:"3247 Carpenter Way", lat:37.7622, lng:-121.9006, sqft:2908, lot:9188,  beds:4, baths:4.0,  trueEst:2710000 },
+  { addr:"3268 Carpenter Way", lat:37.7620, lng:-121.9003, sqft:2235, lot:5300,  beds:4, baths:3.5,  trueEst:1700000 },
+  // ---- Bridge Creek Dr (northwest) ----
+  { addr:"701 Bridge Creek Dr",  lat:37.7690, lng:-121.9020, sqft:2337, lot:5400,  beds:4, baths:2.5,  trueEst:1831000 },
+  { addr:"705 Bridge Creek Dr",  lat:37.7692, lng:-121.9018, sqft:2366, lot:4500,  beds:5, baths:3.0,  trueEst:1800000 },
+  { addr:"740 Bridge Creek Dr",  lat:37.7688, lng:-121.9022, sqft:2337, lot:5445,  beds:4, baths:2.5,  trueEst:1838000 },
+  // ---- Alpine Blue Dr (northeast) ----
+  { addr:"6124 Alpine Blue Dr",  lat:37.7685, lng:-121.8950, sqft:3393, lot:3799,  beds:4, baths:4.0,  trueEst:2175000 },
+  { addr:"6140 Alpine Blue Dr",  lat:37.7683, lng:-121.8952, sqft:2311, lot:3721,  beds:4, baths:3.0,  trueEst:1746000 },
+];
+
+TEST_PROPERTIES.forEach(p => {
+  p.trueLabel = p.trueEst >= THRESHOLD ? 'expensive' : 'moderate';
+});
+
+// ================================================================
+//  FEATURE NORMALIZATION RANGES
+// ================================================================
+const SQFT_MIN = 1900, SQFT_MAX = 4300;
+const LOT_MIN  = 3500, LOT_MAX  = 12000;
+
+function normSqft(v) { return (v - SQFT_MIN) / (SQFT_MAX - SQFT_MIN); }
+function normLot(v)  { return (v - LOT_MIN)  / (LOT_MAX  - LOT_MIN);  }
+function denormSqft(n) { return SQFT_MIN + n * (SQFT_MAX - SQFT_MIN); }
+function denormLot(n)  { return LOT_MIN  + n * (LOT_MAX  - LOT_MIN);  }
+
+// ================================================================
+//  STATE
+// ================================================================
+const state = {
+  k: 5,
+  mode: null,            // 'map' | 'plot' | 'test'
+  neighbors: [],         // indices into PROPERTIES (training)
+  predLabel: null,
+  showBoundary: false,
+  selectedIdx: null,     // training property index
+  selectedTestIdx: null, // test property index
+  userFeature: null,     // {sqft, lot} for scatter plot clicks
+};
+
+// DOM refs
+const kSlider     = document.getElementById('kSlider');
+const kValEl      = document.getElementById('kVal');
+const resultBox   = document.getElementById('result');
+const neighborEl  = document.getElementById('neighborList');
+const stepsEl     = document.getElementById('steps');
+const mapHintEl   = document.getElementById('mapHint');
+const plotHintEl  = document.getElementById('plotHint');
+const testKEl     = document.getElementById('testK');
+const testResultsEl = document.getElementById('testResults');
+
+// ================================================================
+//  KNN LOGIC
+// ================================================================
+function geoDistance(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = d => d * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function knnFeature(sqft, lot, k, excludeIdx) {
+  const ns = normSqft(sqft), nl = normLot(lot);
+  const dists = PROPERTIES.map((p, i) => {
+    if (i === excludeIdx) return { i, dist: Infinity };
+    const ds = normSqft(p.sqft) - ns;
+    const dl = normLot(p.lot) - nl;
+    return { i, dist: Math.sqrt(ds*ds + dl*dl) };
+  });
+  dists.sort((a, b) => a.dist - b.dist);
+  const nearest = dists.slice(0, k);
+  const votes = { moderate: 0, expensive: 0 };
+  nearest.forEach(n => votes[PROPERTIES[n.i].label]++);
+  return {
+    label: votes.expensive > votes.moderate ? 'expensive' : 'moderate',
+    neighbors: nearest.map(n => n.i),
+    votes
+  };
+}
+
+// ================================================================
+//  LEAFLET MAP
+// ================================================================
+const map = L.map('map', {
+  center: [37.7660, -121.8975],
+  zoom: 16,
+  zoomControl: true,
+  attributionControl: true,
+});
+
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Tiles &copy; Esri',
+  maxZoom: 19,
+}).addTo(map);
+
+// ---- Training markers (solid colored circles) ----
+const markers = [];
+const markerLayer = L.layerGroup().addTo(map);
+
+PROPERTIES.forEach((p, i) => {
+  const color = p.label === 'moderate' ? '#00cec9' : '#fd79a8';
+  const cm = L.circleMarker([p.lat, p.lng], {
+    radius: 7, fillColor: color, fillOpacity: 0.85,
+    color: '#222', weight: 1.5
+  }).addTo(markerLayer);
+  cm.bindPopup(
+    `<div class="popup-addr">${p.addr}</div>` +
+    `<div class="popup-row">${p.beds} bed / ${p.baths} bath &middot; ${p.sqft.toLocaleString()} sqft</div>` +
+    `<div class="popup-row">Lot: ${p.lot.toLocaleString()} sqft</div>` +
+    `<div class="popup-price" style="color:${color}">` +
+      `$${p.est.toLocaleString()} &middot; ${p.label === 'moderate' ? 'Moderate' : 'Expensive'}` +
+    `</div><div class="popup-row" style="margin-top:4px;font-style:italic;opacity:0.6;">Training data</div>`,
+    { className: '' }
+  );
+  markers.push(cm);
+});
+
+// ---- Test markers (white dashed outline circles) ----
+const testMarkers = [];
+const testMarkerLayer = L.layerGroup().addTo(map);
+
+TEST_PROPERTIES.forEach((p, i) => {
+  const cm = L.circleMarker([p.lat, p.lng], {
+    radius: 6, fillColor: '#ffffff', fillOpacity: 0.25,
+    color: '#aaaaaa', weight: 2, dashArray: '4,3'
+  }).addTo(testMarkerLayer);
+  cm.bindPopup(
+    `<div class="popup-addr">${p.addr}</div>` +
+    `<div class="popup-row">${p.beds} bed / ${p.baths} bath &middot; ${p.sqft.toLocaleString()} sqft</div>` +
+    `<div class="popup-row">Lot: ${p.lot.toLocaleString()} sqft</div>` +
+    `<div class="popup-row" style="margin-top:4px;font-style:italic;color:var(--accent);">Test property &mdash; click to classify</div>`,
+    { className: '' }
+  );
+  testMarkers.push(cm);
+});
+
+// ---- Dynamic layers for interaction ----
+let mapLines = [];
+
+function resetAllMarkers() {
+  markers.forEach((m, i) => {
+    const color = PROPERTIES[i].label === 'moderate' ? '#00cec9' : '#fd79a8';
+    m.setStyle({ color: '#222', weight: 1.5, radius: 7, fillColor: color, fillOpacity: 0.85 });
+  });
+  testMarkers.forEach(m => {
+    m.setStyle({ color: '#aaaaaa', weight: 2, radius: 6, fillColor: '#ffffff', fillOpacity: 0.25, dashArray: '4,3' });
+  });
+}
+
+function clearMapSelection() {
+  mapLines.forEach(l => map.removeLayer(l));
+  mapLines = [];
+  resetAllMarkers();
+}
+
+// ---- Map click: snap to nearest training OR test property ----
+map.on('click', function(e) {
+  const { lat, lng } = e.latlng;
+
+  // Find nearest training property
+  let minTrainDist = Infinity, trainIdx = 0;
+  PROPERTIES.forEach((p, i) => {
+    const d = geoDistance(lat, lng, p.lat, p.lng);
+    if (d < minTrainDist) { minTrainDist = d; trainIdx = i; }
+  });
+
+  // Find nearest test property
+  let minTestDist = Infinity, testIdx = 0;
+  TEST_PROPERTIES.forEach((p, i) => {
+    const d = geoDistance(lat, lng, p.lat, p.lng);
+    if (d < minTestDist) { minTestDist = d; testIdx = i; }
+  });
+
+  clearMapSelection();
+  clearPlotSelection();
+  mapHintEl.style.opacity = '0';
+
+  const k = parseInt(kSlider.value);
+
+  if (minTestDist < minTrainDist) {
+    // ---- Clicked a TEST property ----
+    const tp = TEST_PROPERTIES[testIdx];
+    state.mode = 'test';
+    state.selectedTestIdx = testIdx;
+    state.selectedIdx = null;
+    state.userFeature = null;
+
+    const res = knnFeature(tp.sqft, tp.lot, k);
+    state.neighbors = res.neighbors;
+    state.predLabel = res.label;
+
+    // Highlight test marker
+    testMarkers[testIdx].setStyle({ color: '#ffeaa7', weight: 3.5, radius: 10, fillColor: '#ffeaa7', fillOpacity: 0.7, dashArray: '' });
+
+    // Lines to neighbors
+    res.neighbors.forEach(ni => {
+      const p = PROPERTIES[ni];
+      const line = L.polyline([[tp.lat, tp.lng], [p.lat, p.lng]], {
+        color: '#ffeaa7', weight: 1.5, opacity: 0.5, dashArray: '6,5'
+      }).addTo(map);
+      mapLines.push(line);
+      markers[ni].setStyle({ color: '#ffeaa7', weight: 3, radius: 9 });
+    });
+
+    highlightStep(4);
+    showTestResult(res, tp);
+  } else {
+    // ---- Clicked a TRAINING property ----
+    const snapped = PROPERTIES[trainIdx];
+    state.mode = 'map';
+    state.selectedIdx = trainIdx;
+    state.selectedTestIdx = null;
+    state.userFeature = null;
+
+    const res = knnFeature(snapped.sqft, snapped.lot, k, trainIdx);
+    state.neighbors = res.neighbors;
+    state.predLabel = res.label;
+
+    markers[trainIdx].setStyle({ color: '#ffeaa7', weight: 3.5, radius: 10, fillOpacity: 1 });
+
+    res.neighbors.forEach(ni => {
+      const p = PROPERTIES[ni];
+      const line = L.polyline([[snapped.lat, snapped.lng], [p.lat, p.lng]], {
+        color: '#ffeaa7', weight: 1.5, opacity: 0.5, dashArray: '6,5'
+      }).addTo(map);
+      mapLines.push(line);
+      markers[ni].setStyle({ color: '#ffeaa7', weight: 3, radius: 9 });
+    });
+
+    highlightStep(4);
+    showResult(res, 'Dimension-Based KNN',
+      `${snapped.addr} &mdash; ${snapped.sqft.toLocaleString()} sqft, ${snapped.lot.toLocaleString()} sqft lot`);
+  }
+  drawPlot();
+});
+
+// ================================================================
+//  SCATTER PLOT (Canvas)
+// ================================================================
+const canvas = document.getElementById('plot');
+const ctx = canvas.getContext('2d');
+const DPR = window.devicePixelRatio || 1;
+const PAD = 52;
+
+function resizePlot() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = rect.width;
+  const h = Math.min(w * 0.65, 400);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  canvas.width = w * DPR;
+  canvas.height = h * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+
+function plotToCanvas(sqft, lot) {
+  const w = canvas.width / DPR, h = canvas.height / DPR;
+  return {
+    cx: PAD + normSqft(sqft) * (w - 2 * PAD),
+    cy: h - PAD - normLot(lot) * (h - 2 * PAD)
+  };
+}
+function canvasToPlot(cx, cy) {
+  const w = canvas.width / DPR, h = canvas.height / DPR;
+  return {
+    sqft: denormSqft((cx - PAD) / (w - 2 * PAD)),
+    lot:  denormLot((h - PAD - cy) / (h - 2 * PAD))
+  };
+}
+
+function drawPlot() {
+  const w = canvas.width / DPR, h = canvas.height / DPR;
+  ctx.clearRect(0, 0, w, h);
+
+  // Decision boundary
+  if (state.showBoundary) {
+    const k = parseInt(kSlider.value);
+    const step = 5;
+    for (let px = PAD; px < w - PAD; px += step) {
+      for (let py = PAD; py < h - PAD; py += step) {
+        const { sqft, lot } = canvasToPlot(px, py);
+        const { label } = knnFeature(sqft, lot, k);
+        ctx.fillStyle = label === 'moderate'
+          ? 'rgba(0,206,201,0.07)' : 'rgba(253,121,168,0.07)';
+        ctx.fillRect(px, py, step, step);
+      }
+    }
+  }
+
+  // Axes
+  ctx.strokeStyle = '#2a2d3a'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(PAD, PAD - 8);
+  ctx.lineTo(PAD, h - PAD);
+  ctx.lineTo(w - PAD + 8, h - PAD);
+  ctx.stroke();
+
+  ctx.fillStyle = '#8b8fa3'; ctx.font = '11px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText('Living Area (sqft) \u2192', w / 2, h - 8);
+  ctx.save();
+  ctx.translate(13, h / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('Lot Size (sqft) \u2192', 0, 0);
+  ctx.restore();
+
+  ctx.fillStyle = '#555'; ctx.font = '9px system-ui'; ctx.textAlign = 'center';
+  for (let v = 2000; v <= 4200; v += 500) {
+    const { cx } = plotToCanvas(v, LOT_MIN);
+    ctx.fillText(v.toLocaleString(), cx, h - PAD + 14);
+  }
+  ctx.textAlign = 'right';
+  for (let v = 4000; v <= 12000; v += 2000) {
+    const { cy } = plotToCanvas(SQFT_MIN, v);
+    ctx.fillText(v.toLocaleString(), PAD - 6, cy + 3);
+  }
+
+  // ---- Neighbor lines ----
+  let plotFrom = null;
+  if (state.mode === 'plot' && state.userFeature) {
+    plotFrom = state.userFeature;
+  } else if (state.mode === 'map' && state.selectedIdx !== null) {
+    const sp = PROPERTIES[state.selectedIdx];
+    plotFrom = { sqft: sp.sqft, lot: sp.lot };
+  } else if (state.mode === 'test' && state.selectedTestIdx !== null) {
+    const tp = TEST_PROPERTIES[state.selectedTestIdx];
+    plotFrom = { sqft: tp.sqft, lot: tp.lot };
+  }
+  if (plotFrom && state.neighbors.length) {
+    const from = plotToCanvas(plotFrom.sqft, plotFrom.lot);
+    state.neighbors.forEach(ni => {
+      const p = PROPERTIES[ni];
+      const to = plotToCanvas(p.sqft, p.lot);
+      ctx.strokeStyle = 'rgba(255,234,167,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(from.cx, from.cy);
+      ctx.lineTo(to.cx, to.cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
+  }
+
+  // ---- Training data points ----
+  PROPERTIES.forEach((p, i) => {
+    const { cx, cy } = plotToCanvas(p.sqft, p.lot);
+    const isNeighbor = state.neighbors.includes(i);
+    const r = isNeighbor ? 7 : 5;
+    const alpha = isNeighbor ? 1.0 : 0.65;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = p.label === 'moderate'
+      ? `rgba(0,206,201,${alpha})` : `rgba(253,121,168,${alpha})`;
+    ctx.fill();
+    if (isNeighbor) {
+      ctx.strokeStyle = '#ffeaa7'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+  });
+
+  // ---- Test data points (hollow white circles) ----
+  TEST_PROPERTIES.forEach((tp, i) => {
+    const { cx, cy } = plotToCanvas(tp.sqft, tp.lot);
+    const isSelected = (state.mode === 'test' && state.selectedTestIdx === i);
+    const r = isSelected ? 8 : 5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = isSelected ? 'rgba(255,234,167,0.3)' : 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    if (isSelected) {
+      ctx.strokeStyle = '#ffeaa7'; ctx.lineWidth = 3;
+    } else {
+      ctx.strokeStyle = 'rgba(170,170,170,0.6)'; ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 3]);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // ---- Selected point highlight ----
+  if (state.mode === 'plot' && state.userFeature) {
+    const { cx, cy } = plotToCanvas(state.userFeature.sqft, state.userFeature.lot);
+    const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 18);
+    grad.addColorStop(0, 'rgba(255,234,167,0.6)');
+    grad.addColorStop(1, 'rgba(255,234,167,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - 18, cy - 18, 36, 36);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 9); ctx.lineTo(cx + 9, cy);
+    ctx.lineTo(cx, cy + 9); ctx.lineTo(cx - 9, cy);
+    ctx.closePath();
+    ctx.fillStyle = '#ffeaa7'; ctx.fill();
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5; ctx.stroke();
+  } else if (state.mode === 'map' && state.selectedIdx !== null) {
+    const sp = PROPERTIES[state.selectedIdx];
+    const { cx, cy } = plotToCanvas(sp.sqft, sp.lot);
+    const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 20);
+    grad.addColorStop(0, 'rgba(255,234,167,0.5)');
+    grad.addColorStop(1, 'rgba(255,234,167,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - 20, cy - 20, 40, 40);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffeaa7'; ctx.lineWidth = 3; ctx.stroke();
+  }
+}
+
+function clearPlotSelection() {
+  state.userFeature = null;
+  if (state.mode === 'plot') {
+    state.neighbors = [];
+    state.predLabel = null;
+  }
+}
+
+canvas.addEventListener('click', e => {
+  const rect = canvas.getBoundingClientRect();
+  const cx = e.clientX - rect.left;
+  const cy = e.clientY - rect.top;
+  const pt = canvasToPlot(cx, cy);
+  if (pt.sqft < SQFT_MIN || pt.sqft > SQFT_MAX || pt.lot < LOT_MIN || pt.lot > LOT_MAX) return;
+
+  state.mode = 'plot';
+  state.userFeature = pt;
+  state.selectedIdx = null;
+  state.selectedTestIdx = null;
+
+  const k = parseInt(kSlider.value);
+  const res = knnFeature(pt.sqft, pt.lot, k);
+  state.neighbors = res.neighbors;
+  state.predLabel = res.label;
+
+  clearMapSelection();
+  plotHintEl.style.opacity = '0';
+  highlightStep(4);
+  showResult(res, 'Feature-Space KNN',
+    `${Math.round(pt.sqft).toLocaleString()} sqft, ${Math.round(pt.lot).toLocaleString()} sqft lot`);
+  drawPlot();
+});
+
+// ================================================================
+//  UI: RESULT & STEPS
+// ================================================================
+function highlightStep(n) {
+  stepsEl.querySelectorAll('li').forEach((li, i) => {
+    li.classList.toggle('active-step', i < n);
+  });
+}
+
+function showResult(res, method, description) {
+  const color = res.label === 'moderate' ? 'var(--moderate)' : 'var(--expensive)';
+  const labelText = res.label === 'moderate' ? 'Moderate' : 'Expensive';
+  resultBox.className = 'result-box active';
+  resultBox.innerHTML =
+    `<div class="res-method">${method}</div>` +
+    `<div class="res-label" style="color:${color}">${labelText}</div>` +
+    `<div class="res-detail">${description}</div>` +
+    `<div class="res-detail" style="margin-top:4px;">` +
+      `Votes &mdash; Moderate: <strong style="color:var(--moderate)">${res.votes.moderate}</strong>` +
+      ` &nbsp; Expensive: <strong style="color:var(--expensive)">${res.votes.expensive}</strong>` +
+    `</div>`;
+
+  let html = '';
+  res.neighbors.forEach(ni => {
+    const p = PROPERTIES[ni];
+    const cls = p.label === 'moderate' ? 'badge-moderate' : 'badge-expensive';
+    const lbl = p.label === 'moderate' ? 'Moderate' : 'Expensive';
+    html +=
+      `<div class="neighbor-item">` +
+        `<span class="neighbor-addr">${p.addr.replace(' Bellingham Sq','')}</span>` +
+        `<span class="neighbor-val">$${(p.est/1e6).toFixed(2)}M &middot; ${p.sqft.toLocaleString()} sqft</span>` +
+        `<span class="neighbor-badge ${cls}">${lbl}</span>` +
+      `</div>`;
+  });
+  neighborEl.innerHTML = html;
+}
+
+function showTestResult(res, tp) {
+  const predColor = res.label === 'moderate' ? 'var(--moderate)' : 'var(--expensive)';
+  const predText = res.label === 'moderate' ? 'Moderate' : 'Expensive';
+  const actualColor = tp.trueLabel === 'moderate' ? 'var(--moderate)' : 'var(--expensive)';
+  const actualText = tp.trueLabel === 'moderate' ? 'Moderate' : 'Expensive';
+  const correct = res.label === tp.trueLabel;
+  const icon = correct ? '\u2713' : '\u2717';
+  const verdictColor = correct ? 'var(--moderate)' : 'var(--expensive)';
+
+  resultBox.className = 'result-box active';
+  resultBox.innerHTML =
+    `<div class="res-method">Test Property &mdash; Dimension-Based KNN</div>` +
+    `<div class="res-detail" style="margin-bottom:6px;"><strong style="color:var(--text)">${tp.addr}</strong> &mdash; ${tp.sqft.toLocaleString()} sqft, ${tp.lot.toLocaleString()} sqft lot</div>` +
+    `<div style="display:flex;gap:1rem;align-items:center;margin-bottom:4px;">` +
+      `<div><span style="font-size:0.72rem;color:var(--muted)">Predicted:</span><br><strong style="color:${predColor};font-size:1.1rem;">${predText}</strong></div>` +
+      `<div style="font-size:1.4rem;color:${verdictColor};font-weight:700;">${icon}</div>` +
+      `<div><span style="font-size:0.72rem;color:var(--muted)">Actual ($${(tp.trueEst/1e6).toFixed(2)}M):</span><br><strong style="color:${actualColor};font-size:1.1rem;">${actualText}</strong></div>` +
+    `</div>` +
+    `<div class="res-detail">` +
+      `Votes &mdash; Moderate: <strong style="color:var(--moderate)">${res.votes.moderate}</strong>` +
+      ` &nbsp; Expensive: <strong style="color:var(--expensive)">${res.votes.expensive}</strong>` +
+    `</div>`;
+
+  let html = '';
+  res.neighbors.forEach(ni => {
+    const p = PROPERTIES[ni];
+    const cls = p.label === 'moderate' ? 'badge-moderate' : 'badge-expensive';
+    const lbl = p.label === 'moderate' ? 'Moderate' : 'Expensive';
+    html +=
+      `<div class="neighbor-item">` +
+        `<span class="neighbor-addr">${p.addr.replace(' Bellingham Sq','')}</span>` +
+        `<span class="neighbor-val">$${(p.est/1e6).toFixed(2)}M &middot; ${p.sqft.toLocaleString()} sqft</span>` +
+        `<span class="neighbor-badge ${cls}">${lbl}</span>` +
+      `</div>`;
+  });
+  neighborEl.innerHTML = html;
+}
+
+function clearAll() {
+  state.mode = null;
+  state.neighbors = [];
+  state.predLabel = null;
+  state.selectedIdx = null;
+  state.selectedTestIdx = null;
+  state.userFeature = null;
+  clearMapSelection();
+  mapHintEl.style.opacity = '1';
+  plotHintEl.style.opacity = '1';
+  resultBox.className = 'result-box';
+  resultBox.innerHTML = 'Click a <strong>property on the map</strong> to find similar homes by dimension, or the <strong>scatter plot</strong> to classify by features.';
+  neighborEl.innerHTML = '';
+  highlightStep(1);
+  drawPlot();
+}
+
+// ================================================================
+//  CONTROLS & EVENTS
+// ================================================================
+kSlider.addEventListener('input', () => {
+  const k = parseInt(kSlider.value);
+  kValEl.textContent = k;
+  testKEl.textContent = k;
+
+  if (state.mode === 'test' && state.selectedTestIdx !== null) {
+    const tp = TEST_PROPERTIES[state.selectedTestIdx];
+    const res = knnFeature(tp.sqft, tp.lot, k);
+    state.neighbors = res.neighbors;
+    state.predLabel = res.label;
+    clearMapSelection();
+    testMarkers[state.selectedTestIdx].setStyle({ color: '#ffeaa7', weight: 3.5, radius: 10, fillColor: '#ffeaa7', fillOpacity: 0.7, dashArray: '' });
+    res.neighbors.forEach(ni => {
+      const p = PROPERTIES[ni];
+      const line = L.polyline([[tp.lat, tp.lng], [p.lat, p.lng]],
+        { color: '#ffeaa7', weight: 1.5, opacity: 0.5, dashArray: '6,5' }).addTo(map);
+      mapLines.push(line);
+      markers[ni].setStyle({ color: '#ffeaa7', weight: 3, radius: 9 });
+    });
+    showTestResult(res, tp);
+    drawPlot();
+  } else if (state.mode === 'map' && state.selectedIdx !== null) {
+    const snapped = PROPERTIES[state.selectedIdx];
+    const res = knnFeature(snapped.sqft, snapped.lot, k, state.selectedIdx);
+    state.neighbors = res.neighbors;
+    state.predLabel = res.label;
+    clearMapSelection();
+    markers[state.selectedIdx].setStyle({ color: '#ffeaa7', weight: 3.5, radius: 10, fillOpacity: 1 });
+    res.neighbors.forEach(ni => {
+      const p = PROPERTIES[ni];
+      const line = L.polyline([[snapped.lat, snapped.lng], [p.lat, p.lng]],
+        { color: '#ffeaa7', weight: 1.5, opacity: 0.5, dashArray: '6,5' }).addTo(map);
+      mapLines.push(line);
+      markers[ni].setStyle({ color: '#ffeaa7', weight: 3, radius: 9 });
+    });
+    showResult(res, 'Dimension-Based KNN',
+      `${snapped.addr} &mdash; ${snapped.sqft.toLocaleString()} sqft, ${snapped.lot.toLocaleString()} sqft lot`);
+    drawPlot();
+  } else if (state.mode === 'plot' && state.userFeature) {
+    const res = knnFeature(state.userFeature.sqft, state.userFeature.lot, k);
+    state.neighbors = res.neighbors;
+    state.predLabel = res.label;
+    showResult(res, 'Feature-Space KNN',
+      `${Math.round(state.userFeature.sqft).toLocaleString()} sqft, ${Math.round(state.userFeature.lot).toLocaleString()} sqft lot`);
+    drawPlot();
+  }
+});
+
+document.getElementById('btnClear').addEventListener('click', clearAll);
+
+document.getElementById('btnBoundary').addEventListener('click', function() {
+  state.showBoundary = !state.showBoundary;
+  this.textContent = state.showBoundary ? 'Hide Boundary' : 'Show Boundary';
+  this.classList.toggle('active', state.showBoundary);
+  drawPlot();
+});
+
+// ================================================================
+//  RUN ALL TESTS
+// ================================================================
+document.getElementById('btnRunTests').addEventListener('click', function() {
+  const k = parseInt(kSlider.value);
+  let correct = 0;
+  const predictions = [];
+
+  TEST_PROPERTIES.forEach((tp, i) => {
+    const res = knnFeature(tp.sqft, tp.lot, k);
+    const isCorrect = res.label === tp.trueLabel;
+    if (isCorrect) correct++;
+    predictions.push({
+      addr: tp.addr,
+      predicted: res.label,
+      actual: tp.trueLabel,
+      trueEst: tp.trueEst,
+      correct: isCorrect,
+      votes: res.votes,
+    });
+  });
+
+  const total = TEST_PROPERTIES.length;
+  const pct = Math.round((correct / total) * 100);
+  const barColor = pct >= 80 ? 'var(--moderate)' : pct >= 60 ? 'var(--accent)' : 'var(--expensive)';
+
+  let html =
+    `<div style="display:flex;align-items:baseline;gap:0.6rem;">` +
+      `<span class="accuracy-text">${pct}%</span>` +
+      `<span style="font-size:0.82rem;color:var(--muted);">${correct}/${total} correct at K=${k}</span>` +
+    `</div>` +
+    `<div class="accuracy-bar"><div class="accuracy-fill" style="width:${pct}%;background:${barColor};"></div></div>` +
+    `<button class="expand-toggle" id="btnTestDetails">Show details</button>` +
+    `<div class="test-list-wrap" id="testDetailsWrap">`;
+
+  predictions.forEach(p => {
+    const icon = p.correct ? '\u2713' : '\u2717';
+    const cls = p.correct ? 'test-correct' : 'test-wrong';
+    const predBadge = p.predicted === 'moderate' ? 'badge-moderate' : 'badge-expensive';
+    const actBadge = p.actual === 'moderate' ? 'badge-moderate' : 'badge-expensive';
+    html +=
+      `<div class="test-item">` +
+        `<span style="color:var(--text);flex:1;">${p.addr.split(',')[0]}</span>` +
+        `<span class="neighbor-badge ${predBadge}" style="margin:0 4px;">${p.predicted === 'moderate' ? 'Mod' : 'Exp'}</span>` +
+        `<span style="font-weight:700;font-size:0.9rem;" class="${cls}">${icon}</span>` +
+        `<span class="neighbor-badge ${actBadge}" style="margin:0 4px;">${p.actual === 'moderate' ? 'Mod' : 'Exp'}</span>` +
+        `<span style="color:var(--muted);min-width:52px;text-align:right;">$${(p.trueEst/1e6).toFixed(2)}M</span>` +
+      `</div>`;
+  });
+
+  html += `</div>`;
+  testResultsEl.innerHTML = html;
+
+  // Wire up the details toggle
+  document.getElementById('btnTestDetails').addEventListener('click', function() {
+    const wrap = document.getElementById('testDetailsWrap');
+    const open = wrap.classList.toggle('open');
+    this.textContent = open ? 'Hide details' : 'Show details';
+  });
+});
+
+// ================================================================
+//  PROPERTY TABLE
+// ================================================================
+document.getElementById('btnTable').addEventListener('click', function() {
+  const wrap = document.getElementById('tableWrap');
+  const open = wrap.classList.toggle('open');
+  this.textContent = open ? 'Hide property table' : 'Show all 36 properties';
+});
+
+function buildTable() {
+  const tbody = document.querySelector('#propTable tbody');
+  PROPERTIES.forEach(p => {
+    const cls = p.label === 'moderate' ? 'badge-moderate' : 'badge-expensive';
+    const lbl = p.label === 'moderate' ? 'Moderate' : 'Expensive';
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      `<td>${p.addr.replace(' Bellingham Sq', '')}</td>` +
+      `<td>${p.sqft.toLocaleString()}</td>` +
+      `<td>${p.lot.toLocaleString()}</td>` +
+      `<td>${p.beds}/${p.baths}</td>` +
+      `<td>$${(p.est/1e6).toFixed(2)}M</td>` +
+      `<td><span class="neighbor-badge ${cls}">${lbl}</span></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+window.addEventListener('resize', () => { resizePlot(); drawPlot(); });
+
+// ================================================================
+//  INIT
+// ================================================================
+resizePlot();
+highlightStep(1);
+buildTable();
+drawPlot();
+</script>
+</body>
+</html>
